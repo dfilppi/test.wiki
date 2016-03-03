@@ -1,7 +1,7 @@
-# Scope
+## Scope
 The purpose of this guide is to provide a practical introduction to successfully authoring Cloudify policies for use in adding dynamic, metric driven, behavior to Cloudify blueprints/deployments using native features provided by the Cloudify manager.  It is not an exhaustive guide to the underlying technologies, for which external references are supplied.
 
-# Preqrequisites
+## Preqrequisites
 Automated post-deployment dynamism in Cloudify is provided by a combination of [TOSCA](http://docs.oasis-open.org/tosca/TOSCA-Simple-Profile-YAML/v1.0/csprd01/TOSCA-Simple-Profile-YAML-v1.0-csprd01.html) inspired configuration (groups and policies), the metics gathering aparatus (i.e. [Diamond](https://github.com/BrightcoveOS/Diamond/wiki) and [RabbitMQ](https://www.rabbitmq.com/), and the [Riemann](http://riemann.io/) real time event processing engine.  For most prospective authors, understanding of Riemann's implementation and configuration language, Clojure, along with some functional programming concepts will be the most demanding task.  Fortunately, nothing like a true mastery of Clojure is required to be productive, but writing policies is an exercise (at a minimum) in coding the Riemann API, which is incomprehensible without some Clojure background.  Some resources:
 - IDE - some recommend Emacs for Clojure, but Emacs can be an obstacle for those used to conventional key bindings and development environments.  Our needs are simple.  I've found that [clooj](https://github.com/arthuredelstein/clooj) is handy for trying stuff out and learning Clojure in general.
 - Introduction to the language.  A video by the creator of Clojure that gives a nice beginners [overview]( https://www.youtube.com/watch?v=P76Vbsk_3J0).
@@ -20,21 +20,21 @@ Also review the relevant documentation on configuring Cloudify policies in the C
 
 Lastly, a very superficial understanding of Ruby is needed to understand the test drivers, which in this guide will be based on the Ruby client described in the Riemann "Quick Start" guide.  Feel free to use a different [client](http://riemann.io/clients.html) however.
 
-# How Riemann Fits in Cloudify
+## How Riemann Fits in Cloudify
 When Cloudify creates a deployment, one of the tasks is to start a distinct Riemann core for that deployment.  This serves as an inpenetrable barrier between event flows in different deployments.  Any policies associated with the blueprint/deployment are put in the Riemann configuration file, wrapped in some boilerplate Clojure [code](https://github.com/cloudify-cosmo/cloudify-manager/blob/3.3.1-build/plugins/riemann-controller/riemann_controller/resources/manager.config) that among other things, connects the Riemann core to the RabbitMQ topic collectors write to, filter for the specific deployment id, and define a Clojure function that executes the workflows associated with the relevant policy.  Inside your event processing code, you don't have to worry about updating the Riemann index, calling the Cloudify REST API, or other such concerns.  Your concern is to evaluate metrics as they arrive and call the "process-policy-triggers" stream when the purpose of the policy is satisfied (i.e. "scale up when the average CPU utilization was greater than 80% over the last 5 minutes").  This will cause the workflow(s) related to the policy to run with the parameters defined in the blueprint.
 
 <center>
 ![Metrics Flow](https://www.dropbox.com/s/26lrfpnkt6y542x/metrics-flow.png?dl=0)
 </center>
 
-# Basic Concepts For Developing Policies with Riemann
+## Basic Concepts For Developing Policies with Riemann
 
 - __You must simulate your event flow accurately.__  Without simulating the event contents, distribution, timing, and possibly even rates (although rarer), there is little hope of success.
 - __Riemann streams are high order functions.__ The streams you write or compose are called once at configuration time to construct a graph of functions, which are then passed each event as it arrives.
 - __Riemann uses event timestamps.__  Be careful to have clocks synchronized on participating systems or confusion will reign.
 - __Riemann only saves the last sample.__ Riemann only saves, via the index, the last instance of each event for each unique host/service combination.  Any other state, other than external to Riemann, will need to be saved in closed function variables.
 
-# A Simple Policy Authoring Environment
+## A Simple Policy Authoring Environment
 
 A important principle behind developing policies is to stay as simple as possible as long as possible.  This means avoiding the Cloudify manager itself as long as possible.  A simple environment with a quick code/test/debug cycle is available with the following components:
 - __The Riemann runtime__.  As instructed to in the _prerequisites_, download and install Riemann.
@@ -231,7 +231,7 @@ groups:
 ```
 Now we have a fully functioning, if useless, policy.  Note that for integration testing, you'll undoubtably want to leave log (e.g. info stream) statements in your policies.  To see the output on Cloudify manager (as of 3.3.1) tail the file `/var/log/cloudify/riemann/riemann.log`.
 
-# Enhancing the Policy
+## Enhancing the Policy
 Triggering a workflow based on a single sample exceeding a threshold is unlikely to be useful in the real world.  More likely, some aggregation over time will be useful.  Riemann supplies number of streams for aggregating collections of events, which get passed en-masse when they reach a threshold.  One useful example is the `moving-time-window`.  `moving-time-window` accumulates events for a number of seconds (the window), and then sends them in a collection to downstream children every time an event arrives.  Downstream children must be streams that handle collections rather than individual events.  First let's modify the event driver to send and event every second:
 ```ruby
 r = Riemann::Client.new
@@ -305,7 +305,7 @@ INFO [2016-03-03 06:00:55,994] defaultEventExecutorGroup-2-1 - riemann.config - 
 ```
 Note the metric increasing sequentially until it exceeds the threshold (10), when it prints the "TRIGGER" log statement.  We could go on from here, perhaps parameterizing the window size, adding a cooldown period, and perhaps parameterizing a regular expression for limiting node types.  In any case, the same process applies, making incremental improvements, improving the test driver, and then testing with Cloudify itself.
 
-# The Index
+## The Index
 In Riemann, the _index_, is that place that events are stored.  Only the last event for each host/service pair is saved in the index.  Periodically, expired events are removed from the index.  By default, the implementation of the index is a hash map.  As such, it can be used for storing state in the form of events.  Riemann provides the `index/update` function for storing events and `index/lookup` for querying the index by host and service.  Streams are free to store information in the form of events/maps.  The index shouldn't be used as some kind of database for stream state however; see _Creating Your Own Streams_ below for the proper method.  
 Since events in the index are expired periodically based on their :ttl field (or _expired_ :state field), it is handy for algorithms that require a timeout.  Consider the threshold policy above, where a "cooldown" period is desired after invoking the `process-policy-triggers` stream.  One solutions is to create a synthetic event, with a :ttl value equal to the cooldown time and write it to the index:
 ```clojure
@@ -317,7 +317,7 @@ Then I'd modify my `process-policy-triggers` call to be inside a condition, some
 ```
 So now, only if my lookup of the "cooldown" event returns nil (meaning it's been expired by the :ttl and removed from the index), only then will I call `process-policy-triggers` again.
 
-# Creating Your Own Streams
+## Creating Your Own Streams
 Despite the rich API of Riemann, you are likely to need to write your own streams at some point.  As mentioned earlier, streams are high order functions.  Streams _return_ a function that processes events; they don't process events themselves.  Streams can also be composed by containing downstream streams, as we've seen in the Riemann API and the examples above.  To make the most out of writing your own streams, you'll need to get a bit beyond the basics of Clojure, and perhaps read up a bit on the software transactional memory and persistent data structures aspects of the language.  Let's consider the simplest possible stream:
 ```clojure
 (fn [e] (info e))
