@@ -23,7 +23,7 @@ Lastly, a very superficial understanding of Ruby is needed to understand the tes
 ## How Riemann Fits in Cloudify
 When Cloudify creates a deployment, one of the tasks is to start a distinct Riemann core for that deployment.  This serves as an inpenetrable barrier between event flows in different deployments.  Any policies associated with the blueprint/deployment are put in the Riemann configuration file, wrapped in some boilerplate Clojure [code](https://github.com/cloudify-cosmo/cloudify-manager/blob/3.3.1-build/plugins/riemann-controller/riemann_controller/resources/manager.config) that among other things, connects the Riemann core to the RabbitMQ topic collectors write to, filter for the specific deployment id, and define a Clojure function that executes the workflows associated with the relevant policy.  Inside your event processing code, you don't have to worry about updating the Riemann index, calling the Cloudify REST API, or other such concerns.  Your concern is to evaluate metrics as they arrive and call the "process-policy-triggers" stream when the purpose of the policy is satisfied (i.e. "scale up when the average CPU utilization was greater than 80% over the last 5 minutes").  This will cause the workflow(s) related to the policy to run with the parameters defined in the blueprint.
 
-![Metrics Flow](https://drive.google.com/file/d/0B9SUBCFPpG_2U0VNbEUtUldLM3M/view?usp=sharing)
+![Metrics Flow](https://drive.google.com/a/gigaspaces.com/file/d/0B9SUBCFPpG_2U0VNbEUtUldLM3M)
 
 ## Basic Concepts For Developing Policies with Riemann
 
