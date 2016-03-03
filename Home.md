@@ -311,7 +311,7 @@ Since events in the index are expired periodically based on their :ttl field (or
 ```
 Then I'd modify my `process-policy-triggers` call to be inside a condition, something like:
 ```clojure
-(if (not (index/lookup index "phony" "cooldown")) (process-policy-triggers))
+(if (not (nil? (index/lookup index "phony" "cooldown"))) (process-policy-triggers))
 ```
 So now, only if my lookup of the "cooldown" event returns nil (meaning it's been expired by the :ttl and removed from the index), only then will I call `process-policy-triggers` again.
 
